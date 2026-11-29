@@ -6,7 +6,7 @@ claim: **True / False / Conflicting**. Optimized for **macro-averaged F1** over 
 three labels.
 
 **Repo:** https://github.com/Rahul-Sai-Indeevar/factcheck-numerical-claims  
-**Phase:** 1 of 5 (baseline pipeline)  
+**Phase:** 2 of 5 (retrieval tuning)  
 **Data:** `English/` folder (train / dev / test + evidence corpus)
 
 ---
@@ -96,18 +96,21 @@ labels, then prints per-class F1, confusion matrix, and **macro-F1**.
 
 ### 3.1 Official metric (macro-averaged F1)
 
-| Split | Macro-F1 | Accuracy | True F1 | False F1 | Conflicting F1 |
-|-------|----------|----------|---------|----------|----------------|
-| Dev (3,084) | **0.2859** | 0.3038 | 0.2693 | 0.3762 | 0.2123 |
-| Test (3,656) | **0.3199** | 0.3805 | 0.2656 | 0.5097 | 0.1845 |
+| Split | Macro-F1 | Accuracy | True F1 | False F1 | Conflicting F1 | Config |
+|-------|----------|----------|---------|----------|----------------|--------|
+| Dev (3,084) | **0.3127** | 0.3570 | 0.2364 | 0.4704 | 0.2314 | k1=1.5, b=0.75, k=3 |
+| Test (3,656) | **0.3199** | 0.3805 | 0.2656 | 0.5097 | 0.1845 | k1=1.5, b=0.75, k=3 |
+
+Phase 1 baseline (pre-retrieved dev, k=3): dev 0.2859.
+Phase 2 tuned live BM25 (k1=1.5, b=0.75, k=3): dev **0.3127**, test **0.3199**.
 
 ### 3.2 Confusion matrices (rows = gold, cols = predicted)
 
 **Dev:**
 ```
-[[253 225 139]
- [742 525 528]
- [267 246 159]]
+[[178 310 129]
+ [557 755 483]
+ [154 350 168]]
 ```
 Labels: [True, False, Conflicting]
 
@@ -121,21 +124,34 @@ Labels: [True, False, Conflicting]
 
 ### 3.3 Retrieval metrics (MRR@1 / MRR@5)
 
-| Split | MRR@1 | MRR@5 | Note |
-|-------|-------|-------|------|
-| Dev | TBD | TBD | To be computed in Phase 2 with proper relevance judgments |
-| Test | TBD | TBD | To be computed in Phase 2 |
+Computed on dev using relevance judgments built from the decomposed-questions
+mapping (`val_claimdecomp_evidence_question_mapping.json`): the top_k_doc
+passage(s) of each sub-question are treated as relevant evidence.
+
+| Split | MRR@1 | MRR@5 | Config |
+|-------|-------|-------|--------|
+| Dev | 0.0989 | 0.1185 | k1=1.5, b=0.75, top_k=3 |
+| Test | — | — | No relevance judgments for test (evidence withheld) |
+
+Note: MRR is a retrieval proxy. Grid search over (k1, b, top_k) maximized MRR@5 at
+k1=1.2, b=0.75, top_k=5 (MRR@5=0.1221), but that config gave lower end-task
+macro-F1 (dev 0.3072) than k1=1.5/b=0.75/k=3 (dev 0.3127). This shows MRR does
+not perfectly align with macro-F1; the final config was chosen by macro-F1.
 
 ### 3.4 Ablations (what each component adds)
 
-| Component | Removed | Dev macro-F1 | Change |
-|-----------|---------|--------------|--------|
-| Full baseline | — | 0.2859 | — |
-| No fallback | empty-evidence → majority class | TBD | Phase 2 |
-| Top-3 evidence | top-1 only | TBD | Phase 2 |
-| Rule classifier | majority-class baseline | TBD | Phase 2 |
+| Component | Setting | Dev macro-F1 | Change vs baseline |
+|-----------|---------|--------------|--------------------|
+| Full baseline | k1=1.5, b=0.75, k=3, live BM25 | 0.3127 | — |
+| Pre-retrieved mappings (dev) | k=3, project-provided | 0.2859 | −0.0272 |
+| MRR-tuned config | k1=1.2, b=0.75, k=5 | 0.3072 | −0.0055 |
+| Number-aware reranking | boost=1.5 on k=5 tuned | 0.3072 | 0.0000 |
 
-*(To be filled in during Phases 2–4.)*
+Key takeaway: live BM25 with the default parameters outperforms the project's
+pre-retrieved mappings on dev (0.3127 vs 0.2859), and MRR-driven tuning does not
+necessarily improve the end-task macro-F1.
+
+*(Further ablations — NLI classifier, decomposed-question fusion — planned for Phases 3–4.)*
 
 ---
 
@@ -148,7 +164,25 @@ This project applies core Information Retrieval concepts from the course:
 - **Classification / verification** by comparing a claim against retrieved evidence (numeric overlap in the baseline; to be replaced by an NLI/fine-tuned model in Phase 3).
 - **Evaluation protocol**: tune only on train + dev, score test once, macro-averaged F1 as the official metric, and a fixed prediction CSV format (`index,claim,verdict`) graded by `evaluate_t3.py`.
 
-The Phase 1 baseline establishes a working end-to-end system that reproduces the official scorer's output exactly. Key limitations to address in later phases: the rule-based classifier is brittle for numerical reasoning, retrieval quality (MRR) has not yet been optimized, and no ablations have been run yet.
+The Phase 1 baseline established a working end-to-end system. Phase 2 added
+retrieval tuning and evaluation:
+
+- **BM25 hyperparameter tuning** (k1, b) and top-K selection on dev, using
+  MRR@1/MRR@5 as retrieval proxies with relevance judgments from the
+  decomposed-questions mapping.
+- **Finding:** MRR@5 was maximized at k1=1.2/b=0.75/top_k=5, but the end-task
+  macro-F1 is maximized at k1=1.5/b=0.75/top_k=3 (dev 0.3127). The retrieval
+  proxy MRR does not perfectly align with macro-F1, so the final config was
+  chosen by macro-F1.
+- **Live BM25 vs pre-retrieved:** live BM25 (0.3127 dev) beats the
+  project's pre-retrieved mappings (0.2859 dev), showing it is worth
+  re-retrieving with tuned parameters rather than relying on provided mappings.
+- **Number-aware reranking** did not change macro-F1 (0.3072 → 0.3072) and was
+  dropped for simplicity.
+
+Remaining limitations to address in later phases: the rule-based classifier is
+brittle for numerical reasoning (to be replaced by an NLI/fine-tuned model in
+Phase 3), and no decomposition-based query fusion has been applied yet.
 
 ---
 
