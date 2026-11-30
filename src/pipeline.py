@@ -1,4 +1,4 @@
-"""End-to-end fact-checking pipeline (Phase 1 baseline + Phase 2 retrieval tuning).
+"""End-to-end fact-checking pipeline (Phase 1 + Phase 2 + Phase 3).
 
 Usage:
     python -m src.pipeline --split dev   # dev predictions + local score
@@ -8,17 +8,18 @@ Outputs:
     predictions/dev_predictions.csv
     predictions/test_predictions.csv
 
-Best retrieval config selected on dev by end-task macro-F1:
-    k1=1.5, b=0.75, top_k=3, live BM25, no reranking.
-    (MRR@5 tuning suggested k1=1.2/top_k=5, but macro-F1 is maximized by
-    k1=1.5/b=0.75/k=3, showing the retrieval proxy MRR does not perfectly
-    align with the end-task macro-F1.)
+Configuration (validated on dev macro-F1):
+    Retrieval:   k1=1.5, b=0.75, top_k=3, live BM25, no reranking
+    Classifier:  FeatureClassifier (LogisticRegression on handcrafted
+                 numeric/temporal/lexical features), trained on train,
+                 thresholds tuned on dev (all 1.0).
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import pickle
 import sys
 
 import pandas as pd
@@ -27,19 +28,34 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.classifier import predict_for_claims
-from src.retrieval import retrieve_for_claims, EVIDENCE_CORPUS
+from src.classifier import (
+    FeatureClassifier,
+    LABELS,
+    norm,
+    predict_for_claims,
+)
+from src.classifier_rule import predict_verdict as rule_predict_verdict
+from src.retrieval import retrieve_for_claims, EVIDENCE_CORPUS, load_pre_retrieved
 from src.utils import (
     TEST_CLAIMS,
     VAL_CLAIMS,
+    TRAIN_CLAIMS,
+    TRAIN_BM25_MAP,
+    VAL_BM25_MAP,
     build_index_claim_pairs,
     get_claim_label,
     load_claims,
-    norm,
 )
+from src.features import aggregate_features, features_to_vector, fit_feature_names
+
+import json
 
 PRED_DIR = os.path.join(ROOT, 'predictions')
-LABELS = ['True', 'False', 'Conflicting']
+CACHE_DIR = os.path.join(ROOT, '.cache')
+MODEL_PATH = os.path.join(CACHE_DIR, 'feature_classifier_live.pkl')
+MODEL_PATH_FALLBACK = os.path.join(CACHE_DIR, 'feature_classifier.pkl')
+THRESH_PATH = os.path.join(CACHE_DIR, 'best_thresholds_live.json')
+THRESH_PATH_FALLBACK = os.path.join(CACHE_DIR, 'best_thresholds.json')
 
 # Best config (validated on dev macro-F1)
 DEFAULT_K1 = 1.5
@@ -47,8 +63,69 @@ DEFAULT_B = 0.75
 DEFAULT_TOP_K = 3
 
 
+def load_trained_classifier(retrain=False):
+    """Load the trained FeatureClassifier from cache, or train if missing.
+
+    Prefers the model trained on live BM25 train evidence (matches test-time
+    evidence quality), falling back to the pre-retrieved-trained model.
+    """
+    candidates = [
+        (MODEL_PATH, THRESH_PATH),
+        (MODEL_PATH_FALLBACK, THRESH_PATH_FALLBACK),
+    ]
+    if not retrain:
+        for mp, tp in candidates:
+            if os.path.exists(mp) and os.path.exists(tp):
+                with open(mp, 'rb') as f:
+                    blob = pickle.load(f)
+                clf = blob['clf']
+                with open(tp) as f:
+                    thresholds = {k: float(v) for k, v in json.load(f).items()}
+                clf._fitted = True
+                from src.features import fit_feature_names as _ffn
+                _ffn([("x", [{"text": "dummy", "doc_id": "1", "score": 0.0, "rank": 1}])])
+                return clf, thresholds
+
+    # Train from scratch (fast; no downloads) using pre-retrieved train evidence
+    from src.retrieval import load_pre_retrieved as _lpr
+    train = load_claims(TRAIN_CLAIMS)
+    train_pre = _lpr(TRAIN_BM25_MAP)
+    ce, labels, _ = _build_xy(train, train_pre)
+    fit_feature_names(ce)
+    clf = FeatureClassifier(C=1.0, class_weight='balanced')
+    clf.fit(ce, labels)
+    thresholds = {l: 1.0 for l in LABELS}
+    return clf, thresholds
+
+
+def json_load(path):
+    import json
+    with open(path) as f:
+        return json.load(f)
+
+
+def _build_xy(claims, pre_retrieved):
+    ce, labels, indexes = [], [], []
+    for item in claims:
+        claim = item['claim']
+        ev_passages = pre_retrieved.get(claim, [])
+        evidences = [{'text': t, 'doc_id': str(i), 'score': 0.0, 'rank': i + 1}
+                     for i, t in enumerate(ev_passages)]
+        ce.append((claim, evidences))
+        labels.append(norm(item.get('label', 'Conflicting')))
+        indexes.append(item.get('index', len(indexes)))
+    return ce, labels, indexes
+
+
+def predict_with_clf(clf, thresholds, claim, evidences):
+    """Predict using FeatureClassifier if fitted, else rule-based fallback."""
+    if clf is not None and getattr(clf, '_fitted', False):
+        return clf.predict_verdict(claim, evidences, thresholds)
+    return rule_predict_verdict(claim, evidences)
+
+
 def run_split(split, top_k=DEFAULT_TOP_K, k1=DEFAULT_K1, b=DEFAULT_B,
-              use_rerank=False, use_pre_retrieved=False):
+              use_rerank=False, use_pre_retrieved=False, retrain=False):
     if split == 'dev':
         claims = load_claims(VAL_CLAIMS)
     elif split == 'test':
@@ -61,7 +138,6 @@ def run_split(split, top_k=DEFAULT_TOP_K, k1=DEFAULT_K1, b=DEFAULT_B,
     # Pre-retrieved mappings only exist for dev/train; test uses live BM25.
     pre_retrieved = None
     if use_pre_retrieved and split == 'dev':
-        from src.retrieval import load_pre_retrieved, VAL_BM25_MAP
         pre_retrieved = load_pre_retrieved(VAL_BM25_MAP)
 
     # 1. Retrieve evidence (live BM25 with Phase 2 tuned params)
@@ -76,13 +152,18 @@ def run_split(split, top_k=DEFAULT_TOP_K, k1=DEFAULT_K1, b=DEFAULT_B,
         use_sub_questions=False,
     )
 
-    # 2. Predict verdicts
-    predicted = predict_for_claims(retrieved)
+    # 2. Load / train classifier
+    clf, thresholds = load_trained_classifier(retrain=retrain)
 
-    # 3. Write predictions CSV: index, claim, verdict
+    # 3. Predict verdicts
+    for item in retrieved:
+        item['verdict'] = predict_with_clf(
+            clf, thresholds, item.get('claim', ''), item.get('evidences', []))
+
+    # 4. Write predictions CSV: index, claim, verdict
     os.makedirs(PRED_DIR, exist_ok=True)
     rows = []
-    for item in predicted:
+    for item in retrieved:
         rows.append({
             'index': item['index'],
             'claim': item['claim'],
@@ -93,7 +174,7 @@ def run_split(split, top_k=DEFAULT_TOP_K, k1=DEFAULT_K1, b=DEFAULT_B,
     df.to_csv(out_path, index=False)
     print('Wrote ' + out_path + ' (' + str(len(df)) + ' rows)')
 
-    # 4. If gold labels available (dev), score locally
+    # 5. If gold labels available (dev), score locally
     if split == 'dev':
         gold = [get_claim_label(c) for c in claims]
         from sklearn.metrics import f1_score, classification_report, confusion_matrix
@@ -118,6 +199,8 @@ if __name__ == '__main__':
     ap.add_argument('--rerank', action='store_true', default=False)
     ap.add_argument('--use-pre-retrieved', action='store_true', default=False,
                     help='use project pre-retrieved mappings (dev only)')
+    ap.add_argument('--retrain', action='store_true', default=False,
+                    help='retrain classifier instead of loading cache')
     args = ap.parse_args()
     run_split(
         args.split,
@@ -126,4 +209,5 @@ if __name__ == '__main__':
         b=args.b,
         use_rerank=args.rerank,
         use_pre_retrieved=args.use_pre_retrieved,
+        retrain=args.retrain,
     )

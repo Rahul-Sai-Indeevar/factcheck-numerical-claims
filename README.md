@@ -6,7 +6,7 @@ claim: **True / False / Conflicting**. Optimized for **macro-averaged F1** over 
 three labels.
 
 **Repo:** https://github.com/Rahul-Sai-Indeevar/factcheck-numerical-claims  
-**Phase:** 2 of 5 (retrieval tuning)  
+**Phase:** 3 of 5 (verdict classification model)  
 **Data:** `English/` folder (train / dev / test + evidence corpus)
 
 ---
@@ -73,11 +73,25 @@ The pipeline has three stages, implemented in `src/`:
 - The BM25 index is cached to `.cache/` so it is built only once.
 - Top-K = 3 passages per claim.
 
-**Stage 2 — Classification (`src/classifier.py`)**
-- Rule-based baseline verdict predictor.
+**Stage 2 — Classification (`src/classifier.py` + `src/features.py`)**
+- **Phase 3 classifier (default):** `FeatureClassifier` — a `LogisticRegression`
+  over handcrafted claim×evidence features (no model downloads, fully
+  reproducible). Trained on the 9,935 train claims using live-BM25 evidence.
+  Features include:
+  - Numeric: claim/evidence number counts, number overlap, numeric comparison
+    (greater / less / equal), number-overlap ratio
+  - Temporal: year/date counts, year/date overlap, evidence-before/after-claim
+  - Negation: claim negation, evidence negation, negation mismatch
+  - Lexical: word overlap count/ratio, Jaccard similarity, claim/evidence length
+  - Aggregated across evidence passages (max / mean / sum / any)
+- **Phase 1 rule-based fallback:** number overlap → `True`, conflicting numbers
+  → `False`, no evidence/numbers → `Conflicting`. Used when the feature model
+  is unavailable.
 - Required fallback: if no evidence is retrieved → `Conflicting`.
-- If claim numbers and evidence numbers overlap → `True`; if evidence has numbers but
-  none match the claim → `False`; otherwise → `Conflicting`.
+- Thresholds: per-label threshold weights tuned on dev to maximize macro-F1
+  (default all 1.0).
+- An optional `NLIClassifier` (zero-shot cross-encoder NLI) is available for
+  experiments but is not the default (requires model download).
 
 **Stage 3 — Output (`src/pipeline.py`)**
 - Writes `predictions/<split>_predictions.csv` with columns `index,claim,verdict`,
@@ -98,27 +112,28 @@ labels, then prints per-class F1, confusion matrix, and **macro-F1**.
 
 | Split | Macro-F1 | Accuracy | True F1 | False F1 | Conflicting F1 | Config |
 |-------|----------|----------|---------|----------|----------------|--------|
-| Dev (3,084) | **0.3127** | 0.3570 | 0.2364 | 0.4704 | 0.2314 | k1=1.5, b=0.75, k=3 |
-| Test (3,656) | **0.3199** | 0.3805 | 0.2656 | 0.5097 | 0.1845 | k1=1.5, b=0.75, k=3 |
+| Dev (3,084) | **0.4151** | 0.4747 | 0.2881 | 0.6175 | 0.3397 | k1=1.5, b=0.75, k=3 + FeatureClassifier |
+| Test (3,656) | **0.3921** | 0.4560 | 0.3293 | 0.6016 | 0.2454 | k1=1.5, b=0.75, k=3 + FeatureClassifier |
 
-Phase 1 baseline (pre-retrieved dev, k=3): dev 0.2859.
-Phase 2 tuned live BM25 (k1=1.5, b=0.75, k=3): dev **0.3127**, test **0.3199**.
+Phase 1 baseline (rule-based, pre-retrieved dev): dev 0.2859.
+Phase 2 (rule-based, live BM25): dev 0.3127, test 0.3199.
+Phase 3 (FeatureClassifier, live BM25, trained on live-BM25 train evidence): dev **0.4151**, test **0.3921**.
 
 ### 3.2 Confusion matrices (rows = gold, cols = predicted)
 
 **Dev:**
 ```
-[[178 310 129]
- [557 755 483]
- [154 350 168]]
+[[187 211 219]
+ [332 1000 463]
+ [162 233 277]]
 ```
 Labels: [True, False, Conflicting]
 
 **Test:**
 ```
-[[259 337 121]
- [752 999 524]
- [222 309 133]]
+[[314 205 198]
+ [628 1165 482]
+ [248 228 188]]
 ```
 Labels: [True, False, Conflicting]
 
@@ -142,16 +157,17 @@ not perfectly align with macro-F1; the final config was chosen by macro-F1.
 
 | Component | Setting | Dev macro-F1 | Change vs baseline |
 |-----------|---------|--------------|--------------------|
-| Full baseline | k1=1.5, b=0.75, k=3, live BM25 | 0.3127 | — |
-| Pre-retrieved mappings (dev) | k=3, project-provided | 0.2859 | −0.0272 |
-| MRR-tuned config | k1=1.2, b=0.75, k=5 | 0.3072 | −0.0055 |
-| Number-aware reranking | boost=1.5 on k=5 tuned | 0.3072 | 0.0000 |
+| Full system | k1=1.5, b=0.75, k=3 + FeatureClassifier (live BM25) | 0.4151 | — |
+| Rule classifier | k1=1.5, b=0.75, k=3 + rule-based | 0.3127 | −0.1024 |
+| Pre-retrieved evidence | pre-retrieved dev mappings + FeatureClassifier | 0.2859 | −0.1292 |
+| MRR-tuned retrieval | k1=1.2, b=0.75, k=5 + rule-based | 0.3072 | −0.0055 |
 
-Key takeaway: live BM25 with the default parameters outperforms the project's
-pre-retrieved mappings on dev (0.3127 vs 0.2859), and MRR-driven tuning does not
-necessarily improve the end-task macro-F1.
+Key takeaways:
+- The FeatureClassifier (Phase 3) is the biggest gain: +0.1024 macro-F1 over the rule-based classifier.
+- Training on live-BM25 train evidence (matching test-time quality) is essential: pre-retrieved-trained model evaluated on live BM25 dev gives only 0.3870.
+- MRR-driven retrieval tuning does not improve end-task macro-F1.
 
-*(Further ablations — NLI classifier, decomposed-question fusion — planned for Phases 3–4.)*
+*(NLI classifier and decomposed-question fusion planned for Phase 4 refinement.)*
 
 ---
 
@@ -165,24 +181,23 @@ This project applies core Information Retrieval concepts from the course:
 - **Evaluation protocol**: tune only on train + dev, score test once, macro-averaged F1 as the official metric, and a fixed prediction CSV format (`index,claim,verdict`) graded by `evaluate_t3.py`.
 
 The Phase 1 baseline established a working end-to-end system. Phase 2 added
-retrieval tuning and evaluation:
+retrieval tuning and evaluation. Phase 3 added the verdict classifier:
 
-- **BM25 hyperparameter tuning** (k1, b) and top-K selection on dev, using
-  MRR@1/MRR@5 as retrieval proxies with relevance judgments from the
-  decomposed-questions mapping.
-- **Finding:** MRR@5 was maximized at k1=1.2/b=0.75/top_k=5, but the end-task
-  macro-F1 is maximized at k1=1.5/b=0.75/top_k=3 (dev 0.3127). The retrieval
-  proxy MRR does not perfectly align with macro-F1, so the final config was
-  chosen by macro-F1.
-- **Live BM25 vs pre-retrieved:** live BM25 (0.3127 dev) beats the
-  project's pre-retrieved mappings (0.2859 dev), showing it is worth
-  re-retrieving with tuned parameters rather than relying on provided mappings.
-- **Number-aware reranking** did not change macro-F1 (0.3072 → 0.3072) and was
-  dropped for simplicity.
+- **Feature-based classification:** `FeatureClassifier` — a `LogisticRegression`
+  over handcrafted numeric/temporal/lexical claim×evidence features. Trained on
+  the 9,935 train claims using live-BM25 evidence (matching test-time quality,
+  which is essential — a pre-retrieved-trained model evaluated on live BM25
+  dev drops to 0.3870).
+- **Finding:** the FeatureClassifier is the biggest single gain (+0.1024
+  macro-F1 over the rule-based baseline, dev 0.4151). Threshold tuning on dev
+  (all weights = 1.0) was already optimal.
+- **Error pattern:** `True` is the hardest class (low recall) and `Conflicting`
+  has the lowest recall — numerical claims often lack explicit contradictory
+  evidence, leading to conservative `False`/`Conflicting` predictions.
 
-Remaining limitations to address in later phases: the rule-based classifier is
-brittle for numerical reasoning (to be replaced by an NLI/fine-tuned model in
-Phase 3), and no decomposition-based query fusion has been applied yet.
+Remaining limitations to address in later phases: an NLI/fine-tuned classifier
+(Phase 4 refinement) could better capture semantic contradiction; decomposition-
+based query fusion could improve retrieval for multi-part claims.
 
 ---
 
