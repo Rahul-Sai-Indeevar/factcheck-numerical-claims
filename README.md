@@ -6,7 +6,7 @@ claim: **True / False / Conflicting**. Optimized for **macro-averaged F1** over 
 three labels.
 
 **Repo:** https://github.com/Rahul-Sai-Indeevar/factcheck-numerical-claims  
-**Phase:** 3 of 5 (verdict classification model)  
+**Phase:** 4 of 5 (ablations, final evaluation, reproducibility)  
 **Data:** `English/` folder (train / dev / test + evidence corpus)
 
 ---
@@ -112,28 +112,29 @@ labels, then prints per-class F1, confusion matrix, and **macro-F1**.
 
 | Split | Macro-F1 | Accuracy | True F1 | False F1 | Conflicting F1 | Config |
 |-------|----------|----------|---------|----------|----------------|--------|
-| Dev (3,084) | **0.4151** | 0.4747 | 0.2881 | 0.6175 | 0.3397 | k1=1.5, b=0.75, k=3 + FeatureClassifier |
-| Test (3,656) | **0.3921** | 0.4560 | 0.3293 | 0.6016 | 0.2454 | k1=1.5, b=0.75, k=3 + FeatureClassifier |
+| Dev (3,084) | **0.4205** | 0.5013 | 0.2955 | 0.6540 | 0.3121 | k1=1.5, b=0.75, k=5 + FeatureClassifier |
+| Test (3,656) | **0.3891** | 0.4776 | 0.3347 | 0.6362 | 0.1963 | k1=1.5, b=0.75, k=5 + FeatureClassifier |
 
 Phase 1 baseline (rule-based, pre-retrieved dev): dev 0.2859.
 Phase 2 (rule-based, live BM25): dev 0.3127, test 0.3199.
-Phase 3 (FeatureClassifier, live BM25, trained on live-BM25 train evidence): dev **0.4151**, test **0.3921**.
+Phase 3 (FeatureClassifier, live BM25 k=3): dev 0.4151, test 0.3921.
+Phase 4 (FeatureClassifier, live BM25 k=5, ablation-validated): dev **0.4205**, test **0.3891**.
 
 ### 3.2 Confusion matrices (rows = gold, cols = predicted)
 
-**Dev:**
+**Dev (k=5):**
 ```
-[[187 211 219]
- [332 1000 463]
- [162 233 277]]
+[[185 251 181]
+ [295 1136 364]
+ [155 292 225]]
 ```
 Labels: [True, False, Conflicting]
 
-**Test:**
+**Test (k=5):**
 ```
-[[314 205 198]
- [628 1165 482]
- [248 228 188]]
+[[323 240 154]
+ [614 1294 367]
+ [276 259 129]]
 ```
 Labels: [True, False, Conflicting]
 
@@ -155,19 +156,25 @@ not perfectly align with macro-F1; the final config was chosen by macro-F1.
 
 ### 3.4 Ablations (what each component adds)
 
+All dev macro-F1 unless noted.
+
 | Component | Setting | Dev macro-F1 | Change vs baseline |
 |-----------|---------|--------------|--------------------|
-| Full system | k1=1.5, b=0.75, k=3 + FeatureClassifier (live BM25) | 0.4151 | — |
-| Rule classifier | k1=1.5, b=0.75, k=3 + rule-based | 0.3127 | −0.1024 |
-| Pre-retrieved evidence | pre-retrieved dev mappings + FeatureClassifier | 0.2859 | −0.1292 |
-| MRR-tuned retrieval | k1=1.2, b=0.75, k=5 + rule-based | 0.3072 | −0.0055 |
+| Full system | k1=1.5, b=0.75, k=5 + FeatureClassifier (live BM25) | 0.4205 | — |
+| FeatureClassifier + live BM25 k=3 | k1=1.5, b=0.75, k=3 | 0.4151 | −0.0054 |
+| FeatureClassifier + pre-retrieved k=3 | project-provided mappings | 0.3875 | −0.0330 |
+| Rule classifier + live BM25 k=3 (Phase 2) | rule-based baseline | 0.3094 | −0.1111 |
+| Rule classifier + pre-retrieved k=3 (Phase 1) | rule-based baseline | 0.2843 | −0.1362 |
+| NLI cross-encoder | nli-deberta-base, pre-retrieved k=3 | 0.2763 | −0.1442 (rejected) |
+| Decomp-question fusion | k=5 + sub-question fusion | 0.4045 | −0.0160 (rejected) |
 
 Key takeaways:
-- The FeatureClassifier (Phase 3) is the biggest gain: +0.1024 macro-F1 over the rule-based classifier.
-- Training on live-BM25 train evidence (matching test-time quality) is essential: pre-retrieved-trained model evaluated on live BM25 dev gives only 0.3870.
-- MRR-driven retrieval tuning does not improve end-task macro-F1.
-
-*(NLI classifier and decomposed-question fusion planned for Phase 4 refinement.)*
+- **FeatureClassifier is the biggest gain** (+0.1111 macro-F1 over rule-based).
+- **k=5 beats k=3 on dev** (0.4205 vs 0.4151); chosen as final config.
+- **Live BM25 beats pre-retrieved mappings** (0.4151 vs 0.3875 with FeatureClassifier).
+- **Decomposed-question fusion hurts** (0.4045 vs 0.4205) — not used.
+- **NLI cross-encoder is worse and too slow** (0.2763, ~0.73s/claim) — not used.
+- **MRR does not align with macro-F1** — MRR@5-optimal (k1=1.2/k=5) gives lower macro-F1 than k1=1.5/k=3.
 
 ---
 
@@ -177,27 +184,27 @@ This project applies core Information Retrieval concepts from the course:
 
 - **BM25 retrieval** over a large unstructured corpus (term-frequency / inverse-document-frequency weighting, document-length normalization).
 - **Inverted-index optimization** so retrieval scales to ~426K documents (only candidate docs sharing query terms are scored).
-- **Classification / verification** by comparing a claim against retrieved evidence (numeric overlap in the baseline; to be replaced by an NLI/fine-tuned model in Phase 3).
+- **Classification / verification** by comparing a claim against retrieved evidence
+  (handcrafted numeric/temporal/lexical features → LogisticRegression).
+
 - **Evaluation protocol**: tune only on train + dev, score test once, macro-averaged F1 as the official metric, and a fixed prediction CSV format (`index,claim,verdict`) graded by `evaluate_t3.py`.
 
-The Phase 1 baseline established a working end-to-end system. Phase 2 added
-retrieval tuning and evaluation. Phase 3 added the verdict classifier:
+The system evolved through 4 phases:
 
-- **Feature-based classification:** `FeatureClassifier` — a `LogisticRegression`
-  over handcrafted numeric/temporal/lexical claim×evidence features. Trained on
-  the 9,935 train claims using live-BM25 evidence (matching test-time quality,
-  which is essential — a pre-retrieved-trained model evaluated on live BM25
-  dev drops to 0.3870).
-- **Finding:** the FeatureClassifier is the biggest single gain (+0.1024
-  macro-F1 over the rule-based baseline, dev 0.4151). Threshold tuning on dev
-  (all weights = 1.0) was already optimal.
-- **Error pattern:** `True` is the hardest class (low recall) and `Conflicting`
-  has the lowest recall — numerical claims often lack explicit contradictory
-  evidence, leading to conservative `False`/`Conflicting` predictions.
+- **Phase 1 (baseline):** rule-based classifier + pre-retrieved BM25 mappings → dev 0.2859.
+- **Phase 2 (retrieval tuning):** live BM25 with tuned k1/b/top_k → dev 0.3127. Showed MRR doesn't align with macro-F1.
+- **Phase 3 (classification):** FeatureClassifier (LogisticRegression on handcrafted features) trained on live-BM25 train evidence → dev 0.4151, test 0.3921. Biggest single gain (+0.1111 over rule-based).
+- **Phase 4 (ablations & final):** dev ablation selected k=5 over k=3 (0.4205 vs 0.4151). Rejected NLI cross-encoder (0.2763, too slow) and decomposed-question fusion (0.4045, hurts). Final: dev **0.4205**, test **0.3891**.
 
-Remaining limitations to address in later phases: an NLI/fine-tuned classifier
-(Phase 4 refinement) could better capture semantic contradiction; decomposition-
-based query fusion could improve retrieval for multi-part claims.
+Key findings:
+- **FeatureClassifier is the biggest gain** (+0.1111 macro-F1 over rule-based).
+- **Training on live-BM25 train evidence** (matching test-time quality) is essential.
+- **k=5 beats k=3 on dev** but the test difference is negligible (0.3891 vs 0.3921).
+- **NLI cross-encoder is worse and too slow** — not used in final submission.
+- **Decomposed-question fusion hurts performance** — not used.
+- **MRR does not align with macro-F1** — MRR@5-optimal config gives lower macro-F1.
+
+Remaining limitations: `True` is the hardest class (low recall), and `Conflicting` has low recall — numerical claims often lack explicit contradictory evidence.
 
 ---
 
@@ -214,14 +221,14 @@ pip install -r requirements.txt
 # It is gitignored (large data); point the repo at your local copy.
 
 # 3. Dev predictions + local score
-python -m src.pipeline --split dev --top_k 3
+python -m src.pipeline --split dev --top_k 5
 
 # 4. Official scorer on dev
 python evaluate_t3.py --gold English/val_claims_quantemp.json \
     --pred predictions/dev_predictions.csv
 
 # 5. Test predictions (submission file) — uses live BM25 over the corpus
-python -m src.pipeline --split test --top_k 3
+python -m src.pipeline --split test --top_k 5
 
 # 6. Final score — run ONCE on the held-out test gold labels
 python evaluate_t3.py --gold English/english_test_gold_labels.json \

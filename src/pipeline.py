@@ -8,11 +8,20 @@ Outputs:
     predictions/dev_predictions.csv
     predictions/test_predictions.csv
 
-Configuration (validated on dev macro-F1):
-    Retrieval:   k1=1.5, b=0.75, top_k=3, live BM25, no reranking
+Configuration (validated on dev macro-F1 via ablation):
+    Retrieval:   k1=1.5, b=0.75, top_k=5, live BM25, no reranking
     Classifier:  FeatureClassifier (LogisticRegression on handcrafted
-                 numeric/temporal/lexical features), trained on train,
-                 thresholds tuned on dev (all 1.0).
+                 numeric/temporal/lexical features), trained on train
+                 with live-BM25 evidence, thresholds tuned on dev (all 1.0).
+
+Ablation (dev macro-F1):
+    Feature + live BM25 k=5    = 0.4205  (best)
+    Feature + live BM25 k=3    = 0.4151
+    Feature + pre-retrieved k=3 = 0.3875
+    Rule + live BM25 k=3       = 0.3094
+    Rule + pre-retrieved k=3   = 0.2843
+    NLI cross-encoder          = 0.2763 (rejected: worse + too slow)
+    Decomp-question fusion     = 0.4045 (rejected: hurts performance)
 """
 
 from __future__ import annotations
@@ -57,10 +66,10 @@ MODEL_PATH_FALLBACK = os.path.join(CACHE_DIR, 'feature_classifier.pkl')
 THRESH_PATH = os.path.join(CACHE_DIR, 'best_thresholds_live.json')
 THRESH_PATH_FALLBACK = os.path.join(CACHE_DIR, 'best_thresholds.json')
 
-# Best config (validated on dev macro-F1)
+# Best config (validated on dev macro-F1 ablation)
 DEFAULT_K1 = 1.5
 DEFAULT_B = 0.75
-DEFAULT_TOP_K = 3
+DEFAULT_TOP_K = 5
 
 
 def load_trained_classifier(retrain=False):

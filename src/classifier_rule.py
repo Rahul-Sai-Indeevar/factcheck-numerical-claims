@@ -34,8 +34,8 @@ def predict_verdict(claim, evidences):
 
     evidence_text = " ".join(e.get("text", "") for e in evidences)
 
-    claim_nums = extract_numbers(claim)
-    ev_nums = extract_numbers(evidence_text)
+    claim_nums = set(extract_numbers(claim))
+    ev_nums = set(extract_numbers(evidence_text))
 
     if claim_nums and ev_nums:
         if claim_nums & ev_nums:
