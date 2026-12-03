@@ -6,7 +6,7 @@ claim: **True / False / Conflicting**. Optimized for **macro-averaged F1** over 
 three labels.
 
 **Repo:** https://github.com/Rahul-Sai-Indeevar/factcheck-numerical-claims  
-**Phase:** 4 of 5 (ablations, final evaluation, reproducibility)  
+**Phase:** 5 of 5 (error analysis, final README, submission)  
 **Data:** `English/` folder (train / dev / test + evidence corpus)
 
 ---
@@ -176,6 +176,21 @@ Key takeaways:
 - **NLI cross-encoder is worse and too slow** (0.2763, ~0.73s/claim) — not used.
 - **MRR does not align with macro-F1** — MRR@5-optimal (k1=1.2/k=5) gives lower macro-F1 than k1=1.5/k=3.
 
+### 3.5 Rejected experiments (across all phases)
+
+For transparency, here is every approach we tried and rejected, with the reason:
+
+| Phase | Approach | Result | Reason rejected |
+|-------|----------|--------|-----------------|
+| 1 | Number-aware reranking (boost claim-number overlap) | No change (0.3072 → 0.3072) | Zero macro-F1 gain; added complexity |
+| 1 | Pre-retrieved BM25 mappings (project-provided, dev) | Dev 0.2859 | Live BM25 outperforms (0.3127) |
+| 2 | MRR@5-optimal config (k1=1.2, b=0.75, k=5) | Dev 0.3072 | MRR proxy ≠ end-task macro-F1; k=3 better |
+| 2 | BM25 grid k1 ∈ {1.2, 1.5, 2.0}, b ∈ {0.5, 0.75, 1.0} | Best MRR@5 = 0.1221 | MRR does not correlate with macro-F1 |
+| 3 | FeatureClassifier trained on pre-retrieved train evidence, evaluated on live BM25 dev | Dev 0.3870 | Train/test evidence-quality mismatch; live-trained = 0.4151 |
+| 4 | NLI cross-encoder (`nli-deberta-base`) | Dev 0.2763 | Worse than FeatureClassifier AND ~0.73s/claim (37 min for dev) |
+| 4 | Decomposed-question fusion (sub-question query fusion) | Dev 0.4045 | Hurts performance vs plain k=5 (0.4205) |
+| 4 | top_k=10 | Not better than k=5 | Diminishing returns; slower |
+
 ---
 
 ## 4. Discussion
@@ -189,12 +204,13 @@ This project applies core Information Retrieval concepts from the course:
 
 - **Evaluation protocol**: tune only on train + dev, score test once, macro-averaged F1 as the official metric, and a fixed prediction CSV format (`index,claim,verdict`) graded by `evaluate_t3.py`.
 
-The system evolved through 4 phases:
+The system evolved through 5 phases:
 
 - **Phase 1 (baseline):** rule-based classifier + pre-retrieved BM25 mappings → dev 0.2859.
 - **Phase 2 (retrieval tuning):** live BM25 with tuned k1/b/top_k → dev 0.3127. Showed MRR doesn't align with macro-F1.
 - **Phase 3 (classification):** FeatureClassifier (LogisticRegression on handcrafted features) trained on live-BM25 train evidence → dev 0.4151, test 0.3921. Biggest single gain (+0.1111 over rule-based).
 - **Phase 4 (ablations & final):** dev ablation selected k=5 over k=3 (0.4205 vs 0.4151). Rejected NLI cross-encoder (0.2763, too slow) and decomposed-question fusion (0.4045, hurts). Final: dev **0.4205**, test **0.3891**.
+- **Phase 5 (error analysis):** taxonomy-label breakdown — comparison hardest (0.3739), temporal biased toward False, statistical largest group, interval Conflicting recall low. Detailed errors in `docs/error_analysis_dev.csv`.
 
 Key findings:
 - **FeatureClassifier is the biggest gain** (+0.1111 macro-F1 over rule-based).
@@ -205,6 +221,25 @@ Key findings:
 - **MRR does not align with macro-F1** — MRR@5-optimal config gives lower macro-F1.
 
 Remaining limitations: `True` is the hardest class (low recall), and `Conflicting` has low recall — numerical claims often lack explicit contradictory evidence.
+
+### Phase 5 — Error analysis by taxonomy label
+
+Analyzed dev errors grouped by `taxonomy_label` (statistical, temporal, comparison, interval):
+
+| Taxonomy | n | macro-F1 | accuracy | True F1 | False F1 | Conflicting F1 |
+|----------|---|----------|----------|---------|----------|----------------|
+| statistical | 1,432 | 0.4045 | 0.4665 | 0.271 | 0.614 | 0.329 |
+| temporal | 840 | 0.4147 | 0.6524 | 0.266 | 0.786 | 0.191 |
+| comparison | 339 | 0.3739 | 0.3746 | 0.388 | 0.358 | 0.376 |
+| interval | 469 | 0.3771 | 0.4286 | 0.294 | 0.556 | 0.282 |
+
+Key error patterns:
+- **comparison is the hardest** (macro-F1 0.3739): all three classes heavily confused with each other — comparative claims ("went up 200 percent", "lowest crime rate") are difficult to verify from retrieved snippets.
+- **temporal is biased toward False**: high accuracy (0.65) but True recall only 0.266 and Conflicting recall 0.191 — the model over-predicts False for date/year claims.
+- **statistical**: largest group (n=1,432); True recall is low (0.271) — numeric statistical claims often lack matching evidence numbers.
+- **interval**: Conflicting recall low (0.282) — range/interval claims are often labeled Conflicting by gold but predicted False.
+
+Detailed per-claim error examples saved in `docs/error_analysis_dev.csv`.
 
 ---
 
@@ -262,7 +297,7 @@ All members receive the same marks for the project.
 ## Reproducibility
 
 The grader will run the code and check that it reproduces the results in this README.
-- Dev macro-F1 **0.2859** and test macro-F1 **0.3199** were produced by
-  `python -m src.pipeline` + `evaluate_t3.py` as shown above.
+- Dev macro-F1 **0.4205** and test macro-F1 **0.3891** were produced by
+  `python -m src.pipeline --split dev` / `--split test` + `evaluate_t3.py` as shown above.
 - All tunable choices (retrieval settings, model, hyperparameters, thresholds) are
   made on train + dev only; the test gold labels are used once, at the end.
