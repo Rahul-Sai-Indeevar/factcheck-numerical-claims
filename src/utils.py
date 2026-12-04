@@ -1,7 +1,7 @@
 """Shared data loaders and label normalization for the fact-checking project.
 
-All team members should use these loaders so that every script parses the JSON
-files identically.  The ``norm()`` function reproduces exactly the normalization
+Every script uses these loaders, so the JSON files are parsed the same way
+everywhere. The ``norm()`` function reproduces exactly the normalization
 used by the official scorer ``evaluate_t3.py`` so that local scores match the
 grader's scores.
 """
@@ -16,7 +16,8 @@ from typing import Any
 # Paths (relative to the repository root)
 # ---------------------------------------------------------------------------
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(ROOT, "English")
+# Data folder: English/ in the repo root, or set FACTCHECK_DATA to another path.
+DATA_DIR = os.environ.get("FACTCHECK_DATA", os.path.join(ROOT, "English"))
 
 TRAIN_CLAIMS = os.path.join(DATA_DIR, "train_claims_quantemp.json")
 VAL_CLAIMS = os.path.join(DATA_DIR, "val_claims_quantemp.json")

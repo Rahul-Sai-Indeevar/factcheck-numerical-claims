@@ -1,7 +1,10 @@
-"""Retrieval over the evidence corpus with tuning support (Phase 2).
+"""Retrieval over the evidence corpus.
 
 Features:
-  - Fast BM25 with inverted index over the ~426K-snippet corpus.
+  - Exact BM25 over the ~426K-snippet corpus with a sparse doc x term matrix
+    (default). Every document that shares a query term is scored.
+  - Pruned BM25 (the Phase 2 retriever): only documents that contain the
+    rarest query term are scored. Kept for the ablation.
   - Pre-retrieved BM25 mappings for train/dev (project-provided).
   - MRR@K evaluation using decomposed-question top_k_doc as relevance judgments.
   - BM25 hyperparameter tuning (k1, b) and top-K selection on dev.
@@ -17,7 +20,7 @@ import pickle
 import re
 
 import numpy as np
-from rank_bm25 import BM25Okapi
+from scipy import sparse
 
 from src.utils import (
     EVIDENCE_CORPUS,
@@ -32,6 +35,7 @@ from src.utils import (
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.cache')
 BM25_CACHE = os.path.join(CACHE_DIR, 'bm25_retriever.pkl')
 FAST_CACHE = os.path.join(CACHE_DIR, 'fast_bm25_retriever.pkl')
+SPARSE_CACHE = os.path.join(CACHE_DIR, 'sparse_bm25_counts.pkl')
 
 _NUMBER_RE = re.compile(r"\d[\d,\.]*")
 
@@ -140,6 +144,142 @@ def get_cached_fast_retriever(corpus_path=None, k1=1.5, b=0.75, force_rebuild=Fa
         pickle.dump(retriever, f)
     return retriever
 
+
+
+# ---------------------------------------------------------------------------
+# Exact BM25 (sparse matrix)
+# ---------------------------------------------------------------------------
+class SparseBM25Retriever:
+    """Exact Okapi BM25 with the same tokenizer and IDF as FastBM25Retriever.
+
+    The corpus is stored once as a sparse doc x term count matrix. The BM25
+    term weights for a given (k1, b) are precomputed into a CSC matrix, so a
+    query is a sum of a few columns. A repeated query term counts once per
+    occurrence, like rank_bm25.
+    """
+
+    def __init__(self, corpus=None, k1=1.5, b=0.75):
+        corpus = corpus or load_evidence_corpus(EVIDENCE_CORPUS)
+        self.doc_ids = list(corpus.keys())
+        self.texts = [corpus[did] for did in self.doc_ids]
+        self.N = len(self.doc_ids)
+        self.vocab = {}
+        rows, cols, doc_len = [], [], np.zeros(self.N, dtype=np.float64)
+        for didx, text in enumerate(self.texts):
+            toks = tokenize(text)
+            doc_len[didx] = len(toks)
+            for t in toks:
+                j = self.vocab.get(t)
+                if j is None:
+                    j = len(self.vocab)
+                    self.vocab[t] = j
+                rows.append(didx)
+                cols.append(j)
+        data = np.ones(len(rows), dtype=np.float32)
+        # duplicates are summed -> term frequencies
+        self.tf = sparse.csr_matrix(
+            (data, (np.array(rows, dtype=np.int32), np.array(cols, dtype=np.int32))),
+            shape=(self.N, len(self.vocab)))
+        self.tf.sum_duplicates()
+        self.doc_len = doc_len
+        self.avgdl = doc_len.mean() if self.N else 0.0
+        df = np.diff(self.tf.tocsc().indptr)
+        self.idf = np.log((self.N - df + 0.5) / (df + 0.5) + 1.0)
+        self.k1, self.b = None, None
+        self.W = None
+        self.set_params(k1, b)
+
+    def set_params(self, k1, b):
+        if self.W is not None and k1 == self.k1 and b == self.b:
+            return
+        self.k1, self.b = k1, b
+        tf = self.tf.tocoo()
+        norm_len = k1 * (1 - b + b * self.doc_len[tf.row] / self.avgdl)
+        w = self.idf[tf.col] * tf.data * (k1 + 1) / (tf.data + norm_len)
+        self.W = sparse.csc_matrix(
+            (w.astype(np.float32), (tf.row, tf.col)), shape=self.tf.shape)
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state['W'] = None  # rebuilt on load, keeps the cache small
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        k1, b = self.k1, self.b
+        self.k1 = self.b = None
+        self.set_params(k1, b)
+
+    def scores(self, query):
+        ids = {}
+        for t in tokenize(query):
+            j = self.vocab.get(t)
+            if j is not None:
+                ids[j] = ids.get(j, 0) + 1
+        if not ids:
+            return None
+        cols = np.fromiter(ids.keys(), dtype=np.int64)
+        mult = np.fromiter(ids.values(), dtype=np.float32)
+        return np.asarray(self.W[:, cols] @ mult).ravel()
+
+    def retrieve(self, query, top_k=3):
+        s = self.scores(query)
+        if s is None:
+            return []
+        k = min(top_k, self.N)
+        cand = np.argpartition(-s, k - 1)[:k]
+        # sort by score desc, then doc index asc (deterministic ties)
+        cand = cand[np.lexsort((cand, -s[cand]))]
+        results = []
+        for rank, idx in enumerate(cand, start=1):
+            if s[idx] <= 0:
+                break
+            results.append({
+                'doc_id': self.doc_ids[idx],
+                'text': self.texts[idx],
+                'score': float(s[idx]),
+                'rank': rank,
+            })
+        return results
+
+    def retrieve_many(self, queries, top_k=3):
+        return [self.retrieve(q, top_k=top_k) for q in queries]
+
+
+def get_cached_sparse_retriever(corpus_path=None, k1=1.5, b=0.75, force_rebuild=False):
+    """Build or load a cached SparseBM25Retriever."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    if not force_rebuild and os.path.exists(SPARSE_CACHE):
+        with open(SPARSE_CACHE, 'rb') as f:
+            retriever = pickle.load(f)
+        retriever.set_params(k1, b)
+        return retriever
+    retriever = SparseBM25Retriever(
+        load_evidence_corpus(corpus_path or EVIDENCE_CORPUS), k1=k1, b=b)
+    with open(SPARSE_CACHE, 'wb') as f:
+        pickle.dump(retriever, f, protocol=pickle.HIGHEST_PROTOCOL)
+    return retriever
+
+
+_RETRIEVERS = {}
+
+
+def get_retriever(mode='exact', corpus_path=None, k1=1.5, b=0.75):
+    """Return a retriever. mode: 'exact' (default) or 'pruned' (Phase 2)."""
+    if mode not in ('exact', 'pruned'):
+        raise ValueError('unknown retrieval mode: ' + str(mode))
+    r = _RETRIEVERS.get(mode)
+    if r is None:
+        if mode == 'exact':
+            r = get_cached_sparse_retriever(corpus_path, k1=k1, b=b)
+        else:
+            r = get_cached_fast_retriever(corpus_path, k1=k1, b=b)
+        _RETRIEVERS[mode] = r
+    if mode == 'exact':
+        r.set_params(k1, b)
+    else:
+        r.k1, r.b = k1, b
+    return r
 
 # ---------------------------------------------------------------------------
 # Pre-retrieved mappings (train / dev)
@@ -318,6 +458,7 @@ def retrieve_for_claims(
     use_rerank=False,
     use_sub_questions=False,
     sub_questions_map=None,
+    mode='exact',
 ):
     """Retrieve evidence for several claims.
 
@@ -330,13 +471,14 @@ def retrieve_for_claims(
     use_rerank : apply number-aware reranking
     use_sub_questions : fuse retrieval across decomposed sub-questions
     sub_questions_map : dict claim->list of sub-question strings (or path)
+    mode : 'exact' or 'pruned' BM25
 
     Returns list of {index, claim, evidences: [{doc_id, text, score, rank}]}.
     """
     out = []
     retriever = None
     if use_pre_retrieved is None:
-        retriever = get_cached_fast_retriever(corpus_path, k1=k1, b=b)
+        retriever = get_retriever(mode, corpus_path, k1=k1, b=b)
 
     # Resolve sub-questions map
     sub_map = None
@@ -374,7 +516,7 @@ def retrieve_for_claims(
 
         # Live BM25
         if retriever is None:
-            retriever = get_cached_fast_retriever(corpus_path, k1=k1, b=b)
+            retriever = get_retriever(mode, corpus_path, k1=k1, b=b)
 
         if use_sub_questions and sub_map and claim in sub_map:
             # Fuse retrieval across sub-questions
@@ -403,8 +545,12 @@ def tune_on_dev(
     b_values=(0.5, 0.75, 1.0),
     top_k_values=(3, 5, 10),
     corpus_path=None,
+    mode='exact',
 ):
-    """Grid search over (k1, b, top_k) maximizing MRR@5 on dev.
+    """Grid search over (k1, b) maximizing MRR@5 on dev.
+
+    MRR@K is computed on a ranked list of at least K documents. (The Phase 2
+    version cut the list at top_k first, so MRR@5 at top_k=3 was really MRR@3.)
 
     dev_claims: list of claim strings
     relevance_docids: {claim: set of relevant doc_ids}
@@ -416,12 +562,11 @@ def tune_on_dev(
 
     for k1 in k1_values:
         for b in b_values:
-            retriever = get_cached_fast_retriever(
-                corpus_path, k1=k1, b=b, force_rebuild=False)
+            retriever = get_retriever(mode, corpus_path, k1=k1, b=b)
             for top_k in top_k_values:
                 retrieved = {}
                 for claim in dev_claims:
-                    ev = retriever.retrieve(claim, top_k=top_k)
+                    ev = retriever.retrieve(claim, top_k=max(top_k, 5))
                     retrieved[claim] = [e['doc_id'] for e in ev]
                 mrr = compute_mrr(retrieved, relevance_docids, k_values=(1, 5))
                 entry = {

@@ -1,0 +1,132 @@
+{
+  "n_dev_claims": 3084,
+  "n_with_judgments": 3084,
+  "rows": [
+    {
+      "retrieval": "exact",
+      "k1": 1.5,
+      "b": 0.75,
+      "number_rerank": false,
+      "MRR@1": 0.2037,
+      "MRR@5": 0.2753,
+      "final": false
+    },
+    {
+      "retrieval": "pruned",
+      "k1": 1.5,
+      "b": 0.75,
+      "number_rerank": false,
+      "MRR@1": 0.0989,
+      "MRR@5": 0.1216,
+      "final": true
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.5,
+      "b": 0.75,
+      "number_rerank": true,
+      "MRR@1": 0.2076,
+      "MRR@5": 0.2803,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 0.9,
+      "b": 0.4,
+      "number_rerank": false,
+      "MRR@1": 0.2027,
+      "MRR@5": 0.2701,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 0.9,
+      "b": 0.75,
+      "number_rerank": false,
+      "MRR@1": 0.2073,
+      "MRR@5": 0.2793,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 0.9,
+      "b": 1.0,
+      "number_rerank": false,
+      "MRR@1": 0.206,
+      "MRR@5": 0.2756,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.2,
+      "b": 0.4,
+      "number_rerank": false,
+      "MRR@1": 0.2014,
+      "MRR@5": 0.2697,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.2,
+      "b": 0.75,
+      "number_rerank": false,
+      "MRR@1": 0.207,
+      "MRR@5": 0.2777,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.2,
+      "b": 1.0,
+      "number_rerank": false,
+      "MRR@1": 0.2057,
+      "MRR@5": 0.2747,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 2.0,
+      "b": 0.4,
+      "number_rerank": false,
+      "MRR@1": 0.1972,
+      "MRR@5": 0.2644,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 2.0,
+      "b": 0.75,
+      "number_rerank": false,
+      "MRR@1": 0.205,
+      "MRR@5": 0.2753,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 2.0,
+      "b": 1.0,
+      "number_rerank": false,
+      "MRR@1": 0.2005,
+      "MRR@5": 0.2697,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.5,
+      "b": 0.4,
+      "number_rerank": false,
+      "MRR@1": 0.1988,
+      "MRR@5": 0.2678,
+      "final": false
+    },
+    {
+      "retrieval": "exact",
+      "k1": 1.5,
+      "b": 1.0,
+      "number_rerank": false,
+      "MRR@1": 0.2044,
+      "MRR@5": 0.274,
+      "final": false
+    }
+  ]
+}

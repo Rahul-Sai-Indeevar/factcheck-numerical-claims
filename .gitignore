@@ -1,37 +1,23 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
 .venv/
+venv/
+env/
 .env
-.venv
 .python-version
 
-# IDE
+# IDE / OS
 .vscode/
 .idea/
 *.swp
-*.swo
 .DS_Store
-
-# Data (large - do not commit)
-English/
-data/
-*.json
-*.csv
-!src/
-
-# Caches and generated outputs
-.cache/
-predictions/
-__pycache__/
-
-# Notebooks checkpoints
+Thumbs.db
 .ipynb_checkpoints/
 
-# OS
-Thumbs.db
+# Data (large, from the course drive)
+English/
+data/
+
+# Caches (BM25 index, retrieval results)
+.cache/

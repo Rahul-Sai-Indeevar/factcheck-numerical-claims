@@ -11,6 +11,7 @@ results are fully reproducible.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Iterable
 
 # ---------------------------------------------------------------------------
@@ -192,6 +193,12 @@ def pair_features(claim: str, evidence: str) -> dict:
     return feat
 
 
+@lru_cache(maxsize=None)
+def _pair_features_cached(claim: str, evidence: str) -> dict:
+    # Same passage is featurized again for every top_k in a sweep. Read-only.
+    return pair_features(claim, evidence)
+
+
 # ---------------------------------------------------------------------------
 # Aggregation across multiple evidence passages
 # ---------------------------------------------------------------------------
@@ -204,7 +211,7 @@ def aggregate_features(claim: str, evidences: list[dict]) -> dict:
     if not evidences:
         return _zero_features()
 
-    passage_feats = [pair_features(claim, e.get("text", "")) for e in evidences]
+    passage_feats = [_pair_features_cached(claim, e.get("text", "")) for e in evidences]
     keys = passage_feats[0].keys()
 
     agg = {}

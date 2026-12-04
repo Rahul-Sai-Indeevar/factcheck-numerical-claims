@@ -1,6 +1,6 @@
-# Data Inventory — IR Project Topic 2
+# Data inventory
 
-All files live in the `English/` folder (not committed to git; see `.gitignore`).
+All files live in the `English/` folder in the repo root (not committed; see `.gitignore`), or wherever `FACTCHECK_DATA` points.
 
 ## Claims files
 
@@ -15,7 +15,7 @@ Train label distribution: 5,770 False, 1,824 True, 2,341 Conflicting.
 
 `taxonomy_label` values: statistical, temporal, comparison, interval (useful for error analysis).
 
-> **Important:** Never use the `doc` field as evidence — it is the fact-checkers' own article and contains the answer.
+> **Important:** Never use the `doc` field as evidence. It is the fact-checkers' own article and contains the answer.
 
 ## Evidence files
 
@@ -27,10 +27,11 @@ Train label distribution: 5,770 False, 1,824 True, 2,341 Conflicting.
 | `decomposed_questions_with_mapped_bm25_evidence/train_claimdecomp_evidence_question_mapping.json` | train | claim split into sub-questions, top BM25 passage per question |
 | `decomposed_questions_with_mapped_bm25_evidence/val_claimdecomp_evidence_question_mapping.json` | dev | same as train |
 | `bm25_evidence/val_claim_only_evidence_final.json` | dev | top 100 BM25 passages per dev claim with doc IDs + scores |
-| `Evidence corpus/final_english_corpus.json` | all | ~420,000 snippets: {doc_id: text} |
+| `Evidence corpus/final_english_corpus.json` | all | 426,740 snippets: {doc_id: text}. The corpus we retrieve from |
+| `Evidence corpus/corpus_evidence_unified.json` | all | 423,320 snippets, same {doc_id: text} format; not used |
 
-> Test claims come with **no evidence** — you must retrieve it yourself from the evidence corpus.
-> Some train/dev claims have no evidence passages — your system needs a fallback.
+> Test claims come with **no evidence**. You must retrieve it yourself from the evidence corpus.
+> Some train/dev claims have no evidence passages. Your system needs a fallback.
 
 ## Label naming note
 

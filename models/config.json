@@ -1,0 +1,15 @@
+{
+  "retrieval": "pruned",
+  "k1": 1.5,
+  "b": 0.75,
+  "top_k": 4,
+  "C": 3.0,
+  "class_weight": "balanced",
+  "label_weights": {
+    "True": 1.0,
+    "False": 1.15,
+    "Conflicting": 1.0
+  },
+  "dev_macro_f1": 0.4261,
+  "n_features": 86
+}

@@ -1,0 +1,178 @@
+{
+  "config": {
+    "retrieval": "pruned",
+    "k1": 1.5,
+    "b": 0.75,
+    "top_k": 4,
+    "C": 3.0,
+    "class_weight": "balanced",
+    "label_weights": {
+      "True": 1.0,
+      "False": 1.15,
+      "Conflicting": 1.0
+    },
+    "dev_macro_f1": 0.4261,
+    "n_features": 86
+  },
+  "dev": {
+    "macro_f1": 0.4261,
+    "accuracy": 0.5065,
+    "f1_True": 0.2898,
+    "f1_False": 0.6552,
+    "f1_Conflicting": 0.3333,
+    "confusion": [
+      [
+        173,
+        260,
+        184
+      ],
+      [
+        266,
+        1140,
+        389
+      ],
+      [
+        138,
+        285,
+        249
+      ]
+    ],
+    "n": 3084
+  },
+  "test": {
+    "macro_f1": 0.4019,
+    "accuracy": 0.4847,
+    "f1_True": 0.3125,
+    "f1_False": 0.6393,
+    "f1_Conflicting": 0.254,
+    "confusion": [
+      [
+        265,
+        262,
+        190
+      ],
+      [
+        506,
+        1317,
+        452
+      ],
+      [
+        208,
+        266,
+        190
+      ]
+    ],
+    "n": 3656
+  },
+  "taxonomy": {
+    "statistical": {
+      "macro_f1": 0.4049,
+      "accuracy": 0.463,
+      "f1_True": 0.2674,
+      "f1_False": 0.6005,
+      "f1_Conflicting": 0.3467,
+      "confusion": [
+        [
+          77,
+          148,
+          99
+        ],
+        [
+          101,
+          448,
+          198
+        ],
+        [
+          74,
+          149,
+          138
+        ]
+      ],
+      "n": 1432
+    },
+    "temporal": {
+      "macro_f1": 0.4014,
+      "accuracy": 0.6583,
+      "f1_True": 0.2667,
+      "f1_False": 0.7969,
+      "f1_Conflicting": 0.1405,
+      "confusion": [
+        [
+          28,
+          55,
+          13
+        ],
+        [
+          73,
+          512,
+          63
+        ],
+        [
+          13,
+          70,
+          13
+        ]
+      ],
+      "n": 840
+    },
+    "comparison": {
+      "macro_f1": 0.3922,
+      "accuracy": 0.3953,
+      "f1_True": 0.3721,
+      "f1_False": 0.3671,
+      "f1_Conflicting": 0.4375,
+      "confusion": [
+        [
+          40,
+          32,
+          45
+        ],
+        [
+          29,
+          38,
+          40
+        ],
+        [
+          29,
+          30,
+          56
+        ]
+      ],
+      "n": 339
+    },
+    "interval": {
+      "macro_f1": 0.3958,
+      "accuracy": 0.4478,
+      "f1_True": 0.2902,
+      "f1_False": 0.5732,
+      "f1_Conflicting": 0.3241,
+      "confusion": [
+        [
+          28,
+          25,
+          27
+        ],
+        [
+          63,
+          141,
+          87
+        ],
+        [
+          22,
+          35,
+          41
+        ]
+      ],
+      "n": 469
+    }
+  },
+  "mrr_final": {
+    "retrieval": "pruned",
+    "k1": 1.5,
+    "b": 0.75,
+    "number_rerank": false,
+    "MRR@1": 0.0989,
+    "MRR@5": 0.1216,
+    "final": true
+  }
+}

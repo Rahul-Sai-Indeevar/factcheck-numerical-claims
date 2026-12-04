@@ -18,7 +18,7 @@ import pickle
 import numpy as np
 from sklearn.metrics import f1_score
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if ROOT not in __import__("sys").path:
     __import__("sys").path.insert(0, ROOT)
 
