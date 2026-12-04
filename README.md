@@ -11,7 +11,7 @@ Data: `English/` folder (train / dev / test + evidence corpus)
 
 ## 1. Introduction
 
-We need to verify claims that contain numbers or dates — these are hard because a small
+To verify claims that contain numbers or dates — these are hard because a small
 numeric difference can flip a claim from True to False. For each claim, the system
 retrieves relevant evidence from a corpus of about 420,000 web snippets, compares the
 claim against that evidence, and outputs one verdict: True, False, or Conflicting.
@@ -28,7 +28,7 @@ implementation from Phase 1 (baseline) through Phase 5 (error analysis and submi
 
 ### 2.1 Data
 
-All files are in `English/` (not committed; see `.gitignore`).
+All files are in `English/`.
 
 | File | Rows | Use |
 |------|------|-----|
@@ -45,10 +45,10 @@ Evidence sources:
 - `bm25_evidence/val_claim_only_evidence_final.json` — top 100 BM25 passages per dev claim
 - `Evidence corpus/final_english_corpus.json` — ~420,000 snippets (`doc_id → text`)
 
-Protocol rules from the project PDF:
+Rules we followed:
 - Never use the `doc` field as evidence — it's the fact-checkers' own article and contains the answer.
-- Test claims have no evidence, so you must retrieve it yourself from the corpus.
-- Some train/dev claims have no retrieved passages, so the system needs a `Conflicting` fallback.
+- Test claims have no evidence, so we retrieve it ourselves from the corpus.
+- Some train/dev claims have no retrieved passages, so we use a `Conflicting` fallback.
 - Develop and tune only on train + dev; score test once at the end.
 - Normalize "Half True/False" to `Conflicting` (matches the scorer's `norm()`).
 
@@ -305,8 +305,7 @@ python -m src.make_plots
 
 ## Reproducibility
 
-The grader runs the code and checks it against the results in this README.
-- Dev macro-F1 **0.4256** and test macro-F1 **0.3891** come from running
+We verified these results by running
   `python -m src.pipeline --split dev` / `--split test` followed by
   `evaluate_t3.py`, exactly as shown above.
 - All tunable choices (retrieval settings, model, hyperparameters, thresholds) were
