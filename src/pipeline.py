@@ -3,7 +3,7 @@
     python -m src.pipeline --split dev    # predictions/dev_predictions.csv + local score
     python -m src.pipeline --split test   # predictions/test_predictions.csv
 
-The model and its settings (retrieval mode, top_k, C, label weights) are read
+The model and its settings (retrieval mode, top_k, C, mixing weight, label weights) are read
 from models/verifier.pkl. If that file is missing, or with --retrain, the
 model is trained first with src/train.py (about 2 minutes on a laptop CPU).
 """
@@ -60,7 +60,8 @@ def run_split(split, retrain=False, top_k=None):
                               mode=cfg["retrieval"])
     print(f"Retrieved {len(out)} claims ({cfg['retrieval']} BM25, top_k={top_k}) "
           f"in {time.time() - t0:.1f}s")
-    preds = model.predict(featurize([(o["claim"], o["evidences"]) for o in out]))
+    preds = model.predict(featurize([(o["claim"], o["evidences"]) for o in out]),
+                          [o["claim"] for o in out])
 
     os.makedirs(PRED_DIR, exist_ok=True)
     df = pd.DataFrame({"index": range(len(claims)),

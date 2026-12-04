@@ -6,161 +6,163 @@
     "top_k": 4,
     "C": 3.0,
     "class_weight": "balanced",
+    "text_C": 1.0,
+    "alpha": 0.8,
     "label_weights": {
       "True": 1.0,
-      "False": 1.15,
+      "False": 1.0,
       "Conflicting": 1.0
     },
-    "dev_macro_f1": 0.4261,
+    "dev_macro_f1": 0.5421,
     "n_features": 86
   },
   "dev": {
-    "macro_f1": 0.4261,
-    "accuracy": 0.5065,
-    "f1_True": 0.2898,
-    "f1_False": 0.6552,
-    "f1_Conflicting": 0.3333,
+    "macro_f1": 0.5421,
+    "accuracy": 0.6164,
+    "f1_True": 0.4394,
+    "f1_False": 0.7664,
+    "f1_Conflicting": 0.4205,
     "confusion": [
       [
-        173,
-        260,
-        184
+        281,
+        133,
+        203
       ],
       [
-        266,
-        1140,
-        389
+        201,
+        1312,
+        282
       ],
       [
-        138,
-        285,
-        249
+        180,
+        184,
+        308
       ]
     ],
     "n": 3084
   },
   "test": {
-    "macro_f1": 0.4019,
-    "accuracy": 0.4847,
-    "f1_True": 0.3125,
-    "f1_False": 0.6393,
-    "f1_Conflicting": 0.254,
+    "macro_f1": 0.499,
+    "accuracy": 0.6037,
+    "f1_True": 0.4104,
+    "f1_False": 0.7494,
+    "f1_Conflicting": 0.3371,
     "confusion": [
       [
-        265,
-        262,
-        190
+        315,
+        244,
+        158
       ],
       [
-        506,
-        1317,
-        452
+        328,
+        1669,
+        278
       ],
       [
-        208,
+        175,
         266,
-        190
+        223
       ]
     ],
     "n": 3656
   },
   "taxonomy": {
     "statistical": {
-      "macro_f1": 0.4049,
-      "accuracy": 0.463,
-      "f1_True": 0.2674,
-      "f1_False": 0.6005,
-      "f1_Conflicting": 0.3467,
+      "macro_f1": 0.5356,
+      "accuracy": 0.5747,
+      "f1_True": 0.4357,
+      "f1_False": 0.7214,
+      "f1_Conflicting": 0.4498,
       "confusion": [
         [
-          77,
-          148,
-          99
-        ],
-        [
-          101,
-          448,
-          198
-        ],
-        [
-          74,
           149,
-          138
+          49,
+          126
+        ],
+        [
+          105,
+          488,
+          154
+        ],
+        [
+          106,
+          69,
+          186
         ]
       ],
       "n": 1432
     },
     "temporal": {
-      "macro_f1": 0.4014,
-      "accuracy": 0.6583,
-      "f1_True": 0.2667,
-      "f1_False": 0.7969,
-      "f1_Conflicting": 0.1405,
+      "macro_f1": 0.497,
+      "accuracy": 0.7417,
+      "f1_True": 0.3667,
+      "f1_False": 0.8576,
+      "f1_Conflicting": 0.2667,
       "confusion": [
         [
-          28,
-          55,
-          13
+          33,
+          47,
+          16
         ],
         [
-          73,
-          512,
-          63
+          38,
+          566,
+          44
         ],
         [
           13,
-          70,
-          13
+          59,
+          24
         ]
       ],
       "n": 840
     },
     "comparison": {
-      "macro_f1": 0.3922,
-      "accuracy": 0.3953,
-      "f1_True": 0.3721,
-      "f1_False": 0.3671,
-      "f1_Conflicting": 0.4375,
+      "macro_f1": 0.5502,
+      "accuracy": 0.5487,
+      "f1_True": 0.5771,
+      "f1_False": 0.5864,
+      "f1_Conflicting": 0.4872,
       "confusion": [
         [
-          40,
-          32,
-          45
+          73,
+          11,
+          33
         ],
         [
-          29,
-          38,
-          40
+          22,
+          56,
+          29
         ],
         [
-          29,
-          30,
-          56
+          41,
+          17,
+          57
         ]
       ],
       "n": 339
     },
     "interval": {
-      "macro_f1": 0.3958,
-      "accuracy": 0.4478,
-      "f1_True": 0.2902,
-      "f1_False": 0.5732,
-      "f1_Conflicting": 0.3241,
+      "macro_f1": 0.4679,
+      "accuracy": 0.5693,
+      "f1_True": 0.325,
+      "f1_False": 0.724,
+      "f1_Conflicting": 0.3545,
       "confusion": [
         [
-          28,
-          25,
-          27
+          26,
+          26,
+          28
         ],
         [
-          63,
-          141,
-          87
+          34,
+          202,
+          55
         ],
         [
-          22,
-          35,
-          41
+          20,
+          39,
+          39
         ]
       ],
       "n": 469

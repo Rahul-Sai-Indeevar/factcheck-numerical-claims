@@ -222,5 +222,269 @@
     "C": 3.0,
     "class_weight": null,
     "dev_macro_f1": 0.4129
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.0,
+    "dev_macro_f1": 0.4261
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.1,
+    "dev_macro_f1": 0.4386
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.2,
+    "dev_macro_f1": 0.4526
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.3,
+    "dev_macro_f1": 0.474
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.4,
+    "dev_macro_f1": 0.4938
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.5,
+    "dev_macro_f1": 0.5104
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.6,
+    "dev_macro_f1": 0.5257
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.7,
+    "dev_macro_f1": 0.533
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.8,
+    "dev_macro_f1": 0.5403
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 0.9,
+    "dev_macro_f1": 0.5387
+  },
+  {
+    "stage": "text",
+    "text_C": 0.1,
+    "alpha": 1.0,
+    "dev_macro_f1": 0.5339
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.0,
+    "dev_macro_f1": 0.4261
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.1,
+    "dev_macro_f1": 0.445
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.2,
+    "dev_macro_f1": 0.4709
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.3,
+    "dev_macro_f1": 0.4987
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.4,
+    "dev_macro_f1": 0.516
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.5,
+    "dev_macro_f1": 0.5239
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.6,
+    "dev_macro_f1": 0.5351
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.7,
+    "dev_macro_f1": 0.5345
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.8,
+    "dev_macro_f1": 0.539
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 0.9,
+    "dev_macro_f1": 0.5382
+  },
+  {
+    "stage": "text",
+    "text_C": 0.3,
+    "alpha": 1.0,
+    "dev_macro_f1": 0.5366
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.0,
+    "dev_macro_f1": 0.4261
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.1,
+    "dev_macro_f1": 0.4532
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.2,
+    "dev_macro_f1": 0.4873
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.3,
+    "dev_macro_f1": 0.5129
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.4,
+    "dev_macro_f1": 0.5256
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.5,
+    "dev_macro_f1": 0.5332
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.6,
+    "dev_macro_f1": 0.5392
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.7,
+    "dev_macro_f1": 0.5389
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.8,
+    "dev_macro_f1": 0.5421
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 0.9,
+    "dev_macro_f1": 0.5375
+  },
+  {
+    "stage": "text",
+    "text_C": 1.0,
+    "alpha": 1.0,
+    "dev_macro_f1": 0.5362
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.0,
+    "dev_macro_f1": 0.4261
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.1,
+    "dev_macro_f1": 0.46
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.2,
+    "dev_macro_f1": 0.4947
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.3,
+    "dev_macro_f1": 0.5176
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.4,
+    "dev_macro_f1": 0.531
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.5,
+    "dev_macro_f1": 0.5318
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.6,
+    "dev_macro_f1": 0.5315
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.7,
+    "dev_macro_f1": 0.5342
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.8,
+    "dev_macro_f1": 0.5336
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 0.9,
+    "dev_macro_f1": 0.5332
+  },
+  {
+    "stage": "text",
+    "text_C": 3.0,
+    "alpha": 1.0,
+    "dev_macro_f1": 0.5332
   }
 ]

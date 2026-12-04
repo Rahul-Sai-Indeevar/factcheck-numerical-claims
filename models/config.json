@@ -5,11 +5,13 @@
   "top_k": 4,
   "C": 3.0,
   "class_weight": "balanced",
+  "text_C": 1.0,
+  "alpha": 0.8,
   "label_weights": {
     "True": 1.0,
-    "False": 1.15,
+    "False": 1.0,
     "Conflicting": 1.0
   },
-  "dev_macro_f1": 0.4261,
+  "dev_macro_f1": 0.5421,
   "n_features": 86
 }

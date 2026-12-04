@@ -18,7 +18,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from src.classifier_rule import predict_verdict as rule_verdict
-from src.model import FEATURE_GROUPS, columns_without, featurize, macro_f1
+from src.model import FEATURE_GROUPS, Verifier, columns_without, featurize, macro_f1
 from src.retrieval import (
     EVIDENCE_CORPUS,
     build_relevance_judgments,
@@ -28,60 +28,79 @@ from src.retrieval import (
     judgments_to_docids,
     rerank_with_numbers,
 )
-from src.train import CONFIG_PATH, RESULTS_DIR, cut, fit_eval, labels_of, pre_retrieved, retrieved
+from src.train import (CONFIG_PATH, MODEL_PATH, RESULTS_DIR, claims_of, cut, fit_eval, labels_of,
+                       pre_retrieved, retrieved)
 from src.utils import VAL_CLAIMS, VAL_DECOMP_MAP, load_claims
 
 
-def ablations(cfg):
+def ablations(cfg, use_text=True):
     ytr, ydev = labels_of("train"), labels_of("dev")
     mode, k = cfg["retrieval"], cfg["top_k"]
     C, cw = cfg["C"], cfg["class_weight"]
     tr, dev = cut(retrieved("train", mode), k), cut(retrieved("dev", mode), k)
     Xtr, Xdev = featurize(tr), featurize(dev)
+    final = Verifier.load(MODEL_PATH)
+    alpha = final.alpha if use_text else 0.0
+    p_text = final.text.proba(claims_of("dev")) if (final.text is not None and use_text) else None
     rows = []
+
+    def fe(Xa, Xb, **kw):
+        # evidence-side ablation, mixed with the same claim-text model
+        kw.setdefault("C", C)
+        kw.setdefault("class_weight", cw)
+        return fit_eval(Xa, ytr, Xb, ydev, p_text=p_text, alpha=alpha, **kw)
 
     def add(name, f1, note=""):
         rows.append({"system": name, "dev_macro_f1": round(f1, 4), "note": note})
         print(f"  {f1:.4f}  {name}", flush=True)
 
-    _, full = fit_eval(Xtr, ytr, Xdev, ydev, C=C, class_weight=cw)
-    add("Final system", full, f"{mode} BM25, top_k={k}, LR C={C}, tuned label weights")
+    _, full = fe(Xtr, Xdev)
+    add("Final system", full, f"{mode} BM25, top_k={k}, LR C={C}, claim text alpha={alpha}, label weights")
 
-    _, f1 = fit_eval(Xtr, ytr, Xdev, ydev, C=C, class_weight=cw, tune=False)
-    add("- label-weight tuning", f1, "argmax of LR probabilities")
+    if use_text:
+        _, f1 = fit_eval(Xtr, ytr, Xdev, ydev, C=C, class_weight=cw)
+        add("- claim-text model (evidence model only)", f1, "alpha=0")
 
-    _, f1 = fit_eval(Xtr, ytr, Xdev, ydev, C=C, class_weight=None)
-    add("- balanced class weights", f1, "class_weight=None")
+    if p_text is not None:
+        from src.model import tune_weights, weighted_argmax
+        add("- evidence model (claim text only)", macro_f1(ydev, weighted_argmax(p_text, tune_weights(p_text, ydev))),
+            "alpha=1, the claim is never compared with any evidence")
+
+    _, f1 = fe(Xtr, Xdev, tune=False)
+    add("- label-weight tuning", f1, "argmax of the mixed probabilities")
+
+    _, f1 = fe(Xtr, Xdev, class_weight=None)
+    add("- balanced class weights (evidence model)", f1, "class_weight=None")
 
     for g in FEATURE_GROUPS:
         cols = columns_without([g])
-        _, f1 = fit_eval(Xtr, ytr, Xdev, ydev, C=C, class_weight=cw, columns=cols)
+        _, f1 = fe(Xtr, Xdev, columns=cols)
         add(f"- {g} features", f1, f"{len(cols)} of {Xtr.shape[1]} features left")
 
     other = "pruned" if mode == "exact" else "exact"
     Xtr2 = featurize(cut(retrieved("train", other), k))
     Xdev2 = featurize(cut(retrieved("dev", other), k))
-    _, f1 = fit_eval(Xtr2, ytr, Xdev2, ydev, C=C, class_weight=cw)
+    _, f1 = fe(Xtr2, Xdev2)
     add(f"{other} BM25 instead of {mode}", f1,
         "pruned = score only docs with the rarest query term (Phase 2 retriever)")
 
     rr_tr = [(c, rerank_with_numbers(c, evs)[:k]) for c, evs in retrieved("train", mode)]
     rr_dev = [(c, rerank_with_numbers(c, evs)[:k]) for c, evs in retrieved("dev", mode)]
-    _, f1 = fit_eval(featurize(rr_tr), ytr, featurize(rr_dev), ydev, C=C, class_weight=cw)
+    _, f1 = fe(featurize(rr_tr), featurize(rr_dev))
     add("+ number-aware reranking of top 10", f1, "BM25 score + 1.5 x matching numbers")
 
     pre_tr, pre_dev = pre_retrieved("train"), pre_retrieved("dev")
-    _, f1 = fit_eval(featurize(pre_tr), ytr, featurize(pre_dev), ydev, C=C, class_weight=cw)
+    _, f1 = fe(featurize(pre_tr), featurize(pre_dev))
     add("Provided BM25 passages (train + dev) instead of live BM25", f1,
         "claim_to_bm25_evidence_mapping, up to 3 passages; not available for test")
 
-    _, f1 = fit_eval(featurize(pre_tr), ytr, Xdev, ydev, C=C, class_weight=cw)
+    _, f1 = fe(featurize(pre_tr), Xdev)
     add("Train on provided passages, predict on live BM25", f1, "evidence mismatch")
 
     no_ev_tr = [(c, []) for c, _ in tr]
     no_ev_dev = [(c, []) for c, _ in dev]
     _, f1 = fit_eval(featurize(no_ev_tr), ytr, featurize(no_ev_dev), ydev, C=C, class_weight=cw)
-    add("No evidence (classifier sees zeros)", f1, "lower bound for the classifier")
+    add("Evidence model with no evidence (all zeros)", f1, "lower bound for the evidence model")
 
     add("Rule classifier on the same evidence", macro_f1(ydev, [rule_verdict(c, e) for c, e in dev]),
         "Phase 1 rules: number match -> True, number clash -> False, else Conflicting")
@@ -131,6 +150,9 @@ def main():
     rows = ablations(cfg)
     with open(os.path.join(RESULTS_DIR, "ablations.json"), "w") as f:
         json.dump(rows, f, indent=2)
+    print("Ablations of the evidence model alone (alpha=0, dev macro-F1)")
+    with open(os.path.join(RESULTS_DIR, "ablations_evidence_only.json"), "w") as f:
+        json.dump(ablations(cfg, use_text=False), f, indent=2)
     print("Retrieval (dev MRR)")
     m = mrr(cfg)
     with open(os.path.join(RESULTS_DIR, "mrr.json"), "w") as f:

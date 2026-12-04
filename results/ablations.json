@@ -1,63 +1,73 @@
 [
   {
     "system": "Final system",
+    "dev_macro_f1": 0.5421,
+    "note": "pruned BM25, top_k=4, LR C=3.0, claim text alpha=0.8, label weights"
+  },
+  {
+    "system": "- claim-text model (evidence model only)",
     "dev_macro_f1": 0.4261,
-    "note": "pruned BM25, top_k=4, LR C=3.0, tuned label weights"
+    "note": "alpha=0"
+  },
+  {
+    "system": "- evidence model (claim text only)",
+    "dev_macro_f1": 0.5362,
+    "note": "alpha=1, the claim is never compared with any evidence"
   },
   {
     "system": "- label-weight tuning",
-    "dev_macro_f1": 0.4231,
-    "note": "argmax of LR probabilities"
+    "dev_macro_f1": 0.5421,
+    "note": "argmax of the mixed probabilities"
   },
   {
-    "system": "- balanced class weights",
-    "dev_macro_f1": 0.4129,
+    "system": "- balanced class weights (evidence model)",
+    "dev_macro_f1": 0.5419,
     "note": "class_weight=None"
   },
   {
     "system": "- numeric features",
-    "dev_macro_f1": 0.4109,
+    "dev_macro_f1": 0.5369,
     "note": "56 of 86 features left"
   },
   {
     "system": "- temporal features",
-    "dev_macro_f1": 0.407,
+    "dev_macro_f1": 0.5399,
     "note": "58 of 86 features left"
   },
   {
     "system": "- negation features",
-    "dev_macro_f1": 0.4165,
+    "dev_macro_f1": 0.5442,
     "note": "77 of 86 features left"
   },
   {
     "system": "- lexical features",
-    "dev_macro_f1": 0.3905,
+    "dev_macro_f1": 0.5402,
     "note": "68 of 86 features left"
   },
   {
     "system": "exact BM25 instead of pruned",
-    "dev_macro_f1": 0.4126,
+    "dev_macro_f1": 0.5396,
     "note": "pruned = score only docs with the rarest query term (Phase 2 retriever)"
   },
   {
     "system": "+ number-aware reranking of top 10",
-    "dev_macro_f1": 0.4257,
+    "dev_macro_f1": 0.5421,
     "note": "BM25 score + 1.5 x matching numbers"
   },
   {
     "system": "Provided BM25 passages (train + dev) instead of live BM25",
-    "dev_macro_f1": 0.4169,
+    "dev_macro_f1": 0.5411,
     "note": "claim_to_bm25_evidence_mapping, up to 3 passages; not available for test"
   },
   {
     "system": "Train on provided passages, predict on live BM25",
-    "dev_macro_f1": 0.3776,
+    "dev_macro_f1": 0.5378,
     "note": "evidence mismatch"
   },
   {
-    "system": "No evidence (classifier sees zeros)",
+    "system": "Evidence model with no evidence (all zeros)",
     "dev_macro_f1": 0.2453,
-    "note": "lower bound for the classifier"
+    "note": "lower bound for the evidence model"
   },
   {
     "system": "Rule classifier on the same evidence",

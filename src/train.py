@@ -8,8 +8,10 @@ Steps:
   2. Sweep top_k (1-10) and the BM25 mode (exact / pruned) with C=0.3,
      balanced classes. Keep the best dev macro-F1.
   3. Sweep C and class_weight at that top_k.
-  4. Tune one weight per label on dev (coordinate ascent over a fixed grid).
-  5. Save models/verifier.pkl, models/config.json and results/train_sweep.json.
+  4. Train the claim-text model (TF-IDF of the claim, LR) and sweep its C and
+     the mixing weight alpha between the two models.
+  5. Tune one weight per label on dev (coordinate ascent over a fixed grid).
+  6. Save models/verifier.pkl, models/config.json and results/train_sweep.json.
 
 Train evidence comes from the same live retriever as dev and test evidence.
 The test files are never opened here.
@@ -28,7 +30,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.model import LABELS, Verifier, featurize, macro_f1, tune_weights
+import numpy as np
+
+from src.model import (LABELS, ClaimTextModel, Verifier, featurize, macro_f1, tune_weights,
+                       weighted_argmax)
 from src.retrieval import EVIDENCE_CORPUS, load_pre_retrieved, retrieve_for_claims
 from src.utils import (
     TEST_CLAIMS,
@@ -53,6 +58,8 @@ TOP_KS = (1, 2, 3, 4, 5, 6, 7, 8, 10)
 MODES = ("exact", "pruned")
 CS = (0.03, 0.1, 0.3, 1.0, 3.0)
 CLASS_WEIGHTS = ("balanced", None)
+TEXT_CS = (0.1, 0.3, 1.0, 3.0)
+ALPHAS = tuple(round(a, 1) for a in np.arange(0.0, 1.01, 0.1))
 
 SPLIT_FILES = {"train": TRAIN_CLAIMS, "dev": VAL_CLAIMS, "test": TEST_CLAIMS}
 
@@ -95,13 +102,25 @@ def cut(ce, k):
     return [(c, evs[:k]) for c, evs in ce]
 
 
+def fused(p_evidence, p_text, alpha):
+    if p_text is None or alpha == 0:
+        return p_evidence
+    return alpha * p_text + (1 - alpha) * p_evidence
+
+
 def fit_eval(Xtr, ytr, Xdev, ydev, C=0.3, class_weight="balanced", columns=None,
-             tune=True):
-    """Fit on train, optionally tune label weights on dev. Returns (model, dev F1)."""
+             tune=True, p_text=None, alpha=0.0):
+    """Fit the evidence model on train, mix with the claim-text dev probabilities
+    (if given), optionally tune label weights on dev. Returns (model, dev F1)."""
     m = Verifier(C=C, class_weight=class_weight, columns=columns).fit(Xtr, ytr)
+    p = fused(m.evidence_proba(Xdev), p_text, alpha)
     if tune:
-        m.weights = tune_weights(m.proba(Xdev), ydev)
-    return m, macro_f1(ydev, m.predict(Xdev))
+        m.weights = tune_weights(p, ydev)
+    return m, macro_f1(ydev, weighted_argmax(p, m.weights))
+
+
+def claims_of(split):
+    return [c["claim"] for c in load_claims(SPLIT_FILES[split])]
 
 
 def main():
@@ -139,9 +158,33 @@ def main():
             if f1 > best["dev_macro_f1"] + 1e-12:
                 best.update(C=C, class_weight=cw, dev_macro_f1=f1)
 
-    model, f1 = fit_eval(Xtr, ytr, Xdev, ydev, C=best["C"], class_weight=best["class_weight"])
+    print("Sweep 3: claim-text model C x mixing weight alpha")
+    ev_model, _ = fit_eval(Xtr, ytr, Xdev, ydev, C=best["C"], class_weight=best["class_weight"])
+    p_ev = ev_model.evidence_proba(Xdev)
+    ctr, cdev = claims_of("train"), claims_of("dev")
+    best.update(text_C=None, alpha=0.0)
+    texts = {}
+    for tc in TEXT_CS:
+        texts[tc] = ClaimTextModel(C=tc).fit(ctr, ytr)
+        p_t = texts[tc].proba(cdev)
+        for a in ALPHAS:
+            p = fused(p_ev, p_t, a)
+            f1 = macro_f1(ydev, weighted_argmax(p, tune_weights(p, ydev)))
+            sweep.append({"stage": "text", "text_C": tc, "alpha": a, "dev_macro_f1": round(f1, 4)})
+            if f1 > best["dev_macro_f1"] + 1e-12:
+                best.update(text_C=tc, alpha=a, dev_macro_f1=f1)
+        print(f"  text C={tc:<4} best so far: text_C={best['text_C']} alpha={best['alpha']} "
+              f"dev macro-F1 {best['dev_macro_f1']:.4f}", flush=True)
+
+    model = ev_model
+    if best["text_C"] is not None:
+        model.text, model.alpha = texts[best["text_C"]], best["alpha"]
+    p = model.proba(Xdev, cdev)
+    model.weights = tune_weights(p, ydev)
+    f1 = macro_f1(ydev, model.predict(Xdev, cdev))
     config = {"retrieval": best["mode"], "k1": K1, "b": B, "top_k": best["top_k"],
               "C": best["C"], "class_weight": best["class_weight"],
+              "text_C": best["text_C"], "alpha": best["alpha"],
               "label_weights": model.weights, "dev_macro_f1": round(f1, 4),
               "n_features": int(Xtr.shape[1])}
     model.config = config

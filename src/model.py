@@ -1,4 +1,9 @@
-"""The verdict model: features -> StandardScaler -> LogisticRegression -> label weights.
+"""The verdict model.
+
+Two logistic regressions whose probabilities are averaged:
+  - evidence model: 86 claim-vs-passage features -> StandardScaler -> LR
+  - claim-text model: TF-IDF of the claim (word 1-2 grams + char 2-5 grams) -> LR
+p = alpha * p_text + (1 - alpha) * p_evidence, then one weight per label.
 
 Everything the pipeline needs at prediction time is in one object, `Verifier`,
 saved to `models/verifier.pkl`. It does not depend on anything in `.cache/`.
@@ -9,6 +14,8 @@ from __future__ import annotations
 import pickle
 
 import numpy as np
+from scipy import sparse
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.preprocessing import StandardScaler
@@ -78,6 +85,35 @@ def tune_weights(proba, gold, grid=THRESHOLD_GRID):
     return w
 
 
+def ordered_proba(clf, X):
+    p = clf.predict_proba(X)
+    return p[:, [list(clf.classes_).index(l) for l in LABELS]]
+
+
+class ClaimTextModel:
+    """TF-IDF over the claim text only (no evidence), logistic regression."""
+
+    def __init__(self, C=0.3):
+        self.C = C
+        self.word = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)
+        self.char = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=3,
+                                    sublinear_tf=True, max_features=200000)
+        self.clf = LogisticRegression(C=C, class_weight="balanced", max_iter=5000)
+
+    def _x(self, claims, fit=False):
+        if fit:
+            return sparse.hstack([self.word.fit_transform(claims),
+                                  self.char.fit_transform(claims)]).tocsr()
+        return sparse.hstack([self.word.transform(claims), self.char.transform(claims)]).tocsr()
+
+    def fit(self, claims, y):
+        self.clf.fit(self._x(claims, fit=True), y)
+        return self
+
+    def proba(self, claims):
+        return ordered_proba(self.clf, self._x(claims))
+
+
 class Verifier:
     def __init__(self, C=0.3, class_weight="balanced", columns=None, config=None):
         self.C = C
@@ -87,6 +123,8 @@ class Verifier:
         self.clf = LogisticRegression(C=C, class_weight=class_weight, max_iter=5000)
         self.weights = {l: 1.0 for l in LABELS}
         self.config = dict(config or {})
+        self.text = None   # ClaimTextModel, optional
+        self.alpha = 0.0   # weight of the claim-text model
 
     def _x(self, X):
         if self.columns is not None:
@@ -98,17 +136,21 @@ class Verifier:
         self.clf.fit(X, y)
         return self
 
-    def proba(self, X):
-        """(n, 3) probabilities in LABELS order."""
-        p = self.clf.predict_proba(self.scaler.transform(self._x(X)))
-        order = [list(self.clf.classes_).index(l) for l in LABELS]
-        return p[:, order]
+    def evidence_proba(self, X):
+        """(n, 3) evidence-model probabilities in LABELS order."""
+        return ordered_proba(self.clf, self.scaler.transform(self._x(X)))
 
-    def predict(self, X):
-        return weighted_argmax(self.proba(X), self.weights)
+    def proba(self, X, claims=None):
+        p = self.evidence_proba(X)
+        if self.text is not None and self.alpha > 0:
+            p = self.alpha * self.text.proba(claims) + (1 - self.alpha) * p
+        return p
+
+    def predict(self, X, claims=None):
+        return weighted_argmax(self.proba(X, claims), self.weights)
 
     def predict_one(self, claim, evidences):
-        return self.predict(featurize([(claim, evidences)]))[0]
+        return self.predict(featurize([(claim, evidences)]), [claim])[0]
 
     def save(self, path):
         with open(path, "wb") as f:
