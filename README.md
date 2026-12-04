@@ -295,11 +295,11 @@ python -m src.make_plots
 
 | Name | Roll number | Contribution |
 |------|-------------|--------------|
-| Member 1 | — | Phase 1: data, environment, retrieval, classifier, pipeline, scorer |
-| Member 2 | — | Phase 2: retrieval optimization (BM25 tuning, MRR@1/MRR@5) |
-| Member 3 | — | Phase 3: verdict classification model |
-| Member 4 | — | Phase 4: pipeline, test predictions, ablations |
-| Member 5 | — | Phase 5: error analysis, figures, final README |
+| Nayan Pal | 24AI10039 | Phase 1: data, environment, retrieval, classifier, pipeline, scorer |
+| Suprith | 24AI10046 | Phase 2: retrieval optimization (BM25 tuning, MRR@1/MRR@5) |
+| Rahul Sai Indeevar | 24AI10048 | Phase 3: verdict classification model |
+| Purna Sai | 24AI10017 | Phase 4: pipeline, test predictions, ablations |
+| Aditya | 24AI10009 | Phase 5: error analysis, figures, final README |
 
 ---
 
