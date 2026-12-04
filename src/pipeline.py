@@ -61,25 +61,27 @@ import json
 
 PRED_DIR = os.path.join(ROOT, 'predictions')
 CACHE_DIR = os.path.join(ROOT, '.cache')
-MODEL_PATH = os.path.join(CACHE_DIR, 'feature_classifier_live.pkl')
-MODEL_PATH_FALLBACK = os.path.join(CACHE_DIR, 'feature_classifier.pkl')
-THRESH_PATH = os.path.join(CACHE_DIR, 'best_thresholds_live.json')
+# Best model (Phase 5 tuned on dev: top_k=4, C=0.3, class_weight=balanced)
+BEST_MODEL_PATH = os.path.join(CACHE_DIR, 'feature_classifier_best.pkl')
+BEST_THRESH_PATH = os.path.join(CACHE_DIR, 'best_thresholds_phase5.json')
+MODEL_PATH_FALLBACK = os.path.join(CACHE_DIR, 'feature_classifier_live.pkl')
 THRESH_PATH_FALLBACK = os.path.join(CACHE_DIR, 'best_thresholds.json')
 
 # Best config (validated on dev macro-F1 ablation)
 DEFAULT_K1 = 1.5
 DEFAULT_B = 0.75
-DEFAULT_TOP_K = 5
+DEFAULT_TOP_K = 4
+DEFAULT_C = 0.3
 
 
 def load_trained_classifier(retrain=False):
     """Load the trained FeatureClassifier from cache, or train if missing.
 
-    Prefers the model trained on live BM25 train evidence (matches test-time
-    evidence quality), falling back to the pre-retrieved-trained model.
+    Prefers the Phase 5 best model (top_k=4, C=0.3, trained on live-BM25
+    train evidence), falling back to the Phase 3 live-trained model.
     """
     candidates = [
-        (MODEL_PATH, THRESH_PATH),
+        (BEST_MODEL_PATH, BEST_THRESH_PATH),
         (MODEL_PATH_FALLBACK, THRESH_PATH_FALLBACK),
     ]
     if not retrain:
@@ -91,6 +93,7 @@ def load_trained_classifier(retrain=False):
                 with open(tp) as f:
                     thresholds = {k: float(v) for k, v in json.load(f).items()}
                 clf._fitted = True
+                clf.scaler = blob.get('scaler')
                 from src.features import fit_feature_names as _ffn
                 _ffn([("x", [{"text": "dummy", "doc_id": "1", "score": 0.0, "rank": 1}])])
                 return clf, thresholds
@@ -101,7 +104,7 @@ def load_trained_classifier(retrain=False):
     train_pre = _lpr(TRAIN_BM25_MAP)
     ce, labels, _ = _build_xy(train, train_pre)
     fit_feature_names(ce)
-    clf = FeatureClassifier(C=1.0, class_weight='balanced')
+    clf = FeatureClassifier(C=DEFAULT_C, class_weight='balanced')
     clf.fit(ce, labels)
     thresholds = {l: 1.0 for l in LABELS}
     return clf, thresholds

@@ -67,12 +67,13 @@ class FeatureClassifier:
     Trained on train labels.  No model downloads required.
     """
 
-    def __init__(self, C=1.0, max_iter=5000, class_weight="balanced"):
+    def __init__(self, C=1.0, max_iter=5000, class_weight="balanced", scaler=None):
         self.model = LogisticRegression(
             C=C, max_iter=max_iter, class_weight=class_weight,
             solver="lbfgs",
         )
         self.le = LabelEncoder()
+        self.scaler = scaler
         self._fitted = False
 
     def _build_xy(self, claims_evidences, labels=None):
@@ -95,6 +96,8 @@ class FeatureClassifier:
             raise RuntimeError("FeatureClassifier not fitted yet.")
         x = features_to_vector(aggregate_features(claim, evidences))
         x = np.array([x], dtype=float)
+        if self.scaler is not None:
+            x = self.scaler.transform(x)
         proba = self.model.predict_proba(x)[0]
         classes = [self.le.inverse_transform([i])[0] for i in range(len(LABELS))]
         # Ensure all three labels present
