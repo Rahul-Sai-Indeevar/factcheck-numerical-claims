@@ -151,10 +151,10 @@ Computed on dev using relevance judgments built from the decomposed-questions
 mapping (`val_claimdecomp_evidence_question_mapping.json`): the top_k_doc
 passage(s) of each sub-question are treated as relevant evidence.
 
-| Split | MRR@1 | MRR@5 | Config |
-|-------|-------|-------|--------|
-| Dev | 0.0989 | 0.1185 | k1=1.5, b=0.75, top_k=3 |
-| Test | — | — | No relevance judgments for test (evidence withheld) |
+| Split | MRR@1 | MRR@5 | Config | Note |
+|-------|-------|-------|--------|------|
+| Dev | 0.0989 | 0.1185 | k1=1.5, b=0.75, top_k=3 | Relevance judgments from decomposed-questions mapping |
+| Test | N/A | N/A | — | Test evidence is **withheld by the task**; no relevance judgments exist, so MRR cannot be computed |
 
 Note: MRR is a retrieval proxy. Grid search maximized MRR@5 at k1=1.2, b=0.75,
 top_k=5 (MRR@5 = 0.1221), but that config gave **lower** end-task macro-F1
